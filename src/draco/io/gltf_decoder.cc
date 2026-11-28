@@ -15,6 +15,7 @@
 #include "draco/io/gltf_decoder.h"
 
 #ifdef DRACO_TRANSCODER_SUPPORTED
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -308,6 +309,32 @@ StatusOr<std::vector<TypeT>> CopyDataAs(const tinygltf::Model& model,
   return output;
 }
 
+// Lowers |*count| to the element count of the accessor of |attribute| if the
+// accessor's data lies within its buffer. |*count| is set to zero when the
+// accessor does not exist, or when the attribute is going to be decoded and
+// has no valid data, because decoding of the primitive will fail. Ignored
+// attributes without valid data are skipped. Used to bound allocations, not
+// to validate.
+void LimitToAccessorCount(const tinygltf::Model& model,
+                          const std::pair<const std::string, int>& attribute,
+                          uint64_t* count) {
+  const int accessor_id = attribute.second;
+  if (accessor_id < 0 ||
+      accessor_id >= static_cast<int>(model.accessors.size())) {
+    *count = 0;
+    return;
+  }
+  const tinygltf::Accessor& accessor = model.accessors[accessor_id];
+  if (!TinyGltfUtils::CheckAccessorBounds(model, accessor).ok()) {
+    if (GltfAttributeToDracoAttribute(attribute.first) !=
+        GeometryAttribute::INVALID) {
+      *count = 0;
+    }
+    return;
+  }
+  *count = std::min<uint64_t>(*count, accessor.count);
+}
+
 // Copies the data referenced from |buffer_view_id| into |data|. Currently only
 // supports a byte stride of 0. I.e. tightly packed.
 Status CopyDataFromBufferView(const tinygltf::Model& model, int buffer_view_id,
@@ -475,6 +502,7 @@ void AddAppSpecificAttrName(int att_id, const std::string& name,
 GltfDecoder::GltfDecoder()
     : next_face_id_(0),
       next_point_id_(0),
+      keep_vertex_ids_(false),
       total_face_indices_count_(0),
       total_point_indices_count_(0),
       material_att_id_(-1) {}
@@ -769,6 +797,9 @@ Status GltfDecoder::DecodePrimitive(const tinygltf::Primitive& primitive,
     const float scale = transform_matrix.col(0).norm();
     gltf_primitive_material_to_scales_[primitive.material].push_back(scale);
   }
+
+  // Points of a single mesh are stored in the order given by the indices.
+  keep_vertex_ids_ = false;
 
   // Handle indices first.
   DRACO_ASSIGN_OR_RETURN(const std::vector<uint32_t> indices_data,
@@ -1250,7 +1281,15 @@ Status GltfDecoder::SetValuesForBuilder(
     if (v_id >= data.size()) {
       return Status(Status::DRACO_ERROR, "Index out of bounds");
     }
-    const PointIndex pi(v_id + next_point_id_);
+    // Point clouds that keep the input vertex ids store the value at point
+    // |v_id|. All other point clouds have one point per index.
+    const int64_t point_id =
+        (keep_vertex_ids_ ? static_cast<int64_t>(v_id) : i) + next_point_id_;
+    // Never write outside the points the builder was started with.
+    if (point_id >= static_cast<int64_t>(builder->num_points())) {
+      return Status(Status::DRACO_ERROR, "Point index out of bounds");
+    }
+    const PointIndex pi(static_cast<PointIndex::ValueType>(point_id));
     builder->SetAttributeValueForPoint(att_id, pi,
                                        GetDataContentAddress(data[v_id]));
   }
@@ -1263,6 +1302,11 @@ Status GltfDecoder::SetValuesPerFace(const std::vector<uint32_t>& indices_data,
                                      const std::vector<T>& data,
                                      bool reverse_winding,
                                      TriangleSoupMeshBuilder* mb) {
+  // Never write outside the faces the builder was started with.
+  if (number_of_faces > 0 &&
+      static_cast<int64_t>(number_of_faces) + next_face_id_ > mb->num_faces()) {
+    return Status(Status::DRACO_ERROR, "Face index out of bounds");
+  }
   for (int f = 0; f < number_of_faces; ++f) {
     const int base_corner = f * 3;
     const uint32_t v_id = indices_data[base_corner];
@@ -1650,6 +1694,11 @@ Status GltfDecoder::AddMaterialDataToBuilder(int material_value,
 template <typename T>
 Status GltfDecoder::AddMaterialDataToBuilderInternal(
     T material_value, int number_of_faces, TriangleSoupMeshBuilder* builder) {
+  if (number_of_faces > 0 &&
+      static_cast<int64_t>(number_of_faces) + next_face_id_ >
+          builder->num_faces()) {
+    return Status(Status::DRACO_ERROR, "Face index out of bounds");
+  }
   for (int f = 0; f < number_of_faces; ++f) {
     const FaceIndex face_index(f + next_face_id_);
     builder->SetPerFaceAttributeValueForFace(material_att_id_, face_index,
@@ -1661,6 +1710,11 @@ Status GltfDecoder::AddMaterialDataToBuilderInternal(
 template <typename T>
 Status GltfDecoder::AddMaterialDataToBuilderInternal(
     T material_value, int number_of_points, PointCloudBuilder* builder) {
+  if (number_of_points > 0 &&
+      static_cast<int64_t>(number_of_points) + next_point_id_ >
+          static_cast<int64_t>(builder->num_points())) {
+    return Status(Status::DRACO_ERROR, "Point index out of bounds");
+  }
   for (int pi = 0; pi < number_of_points; ++pi) {
     const PointIndex point_index(pi + next_point_id_);
     builder->SetAttributeValueForPoint(material_att_id_, point_index,
@@ -2664,12 +2718,45 @@ StatusOr<std::unique_ptr<Mesh>> GltfDecoder::DecodePrimitiveFromGltfBuffer(
     const tinygltf::Primitive& primitive) {
   const bool has_morph_targets = !primitive.targets.empty();
   const bool has_joints = HasJoints(primitive);
+  keep_vertex_ids_ = has_morph_targets || has_joints;
 
   // Handle indices first.
   DRACO_ASSIGN_OR_RETURN(const std::vector<uint32_t> indices_data,
                          DecodePrimitiveIndices(primitive));
   const int number_of_faces = indices_data.size() / 3;
   const int number_of_points = indices_data.size();
+
+  // Primitives with morph targets or joints are decoded as point clouds that
+  // keep the input vertex ids: values are written at the point given by each
+  // index value. Such a point cloud needs max(index) + 1 points, which can be
+  // more than the number of indices. The size is limited by the smallest
+  // vertex count among the primitive's (and its morph targets') accessors whose
+  // data lies within its buffer, and it is not raised when an attribute that
+  // will be decoded has no valid data. Nothing is rejected here: invalid input
+  // is reported by the existing checks, and writes are bounds-checked.
+  int point_capacity = number_of_points;
+  if ((has_morph_targets || has_joints) && !indices_data.empty()) {
+    const uint64_t kNoLimit = std::numeric_limits<uint64_t>::max();
+    uint64_t vertex_count = kNoLimit;
+    for (const auto& attribute : primitive.attributes) {
+      LimitToAccessorCount(gltf_model_, attribute, &vertex_count);
+    }
+    for (const auto& target : primitive.targets) {
+      for (const auto& attribute : target) {
+        LimitToAccessorCount(gltf_model_, attribute, &vertex_count);
+      }
+    }
+    if (vertex_count == kNoLimit) {
+      vertex_count = 0;
+    }
+    const uint64_t max_index =
+        *std::max_element(indices_data.begin(), indices_data.end());
+    const uint64_t needed = std::min(max_index + 1, vertex_count);
+    if (needed > static_cast<uint64_t>(point_capacity) &&
+        needed <= static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+      point_capacity = static_cast<int>(needed);
+    }
+  }
 
   // Note that glTF mesh |primitive| has no name; no name is set to Draco
   // mesh.
@@ -2688,7 +2775,7 @@ StatusOr<std::unique_ptr<Mesh>> GltfDecoder::DecodePrimitiveFromGltfBuffer(
   if (use_mesh_builder) {
     mb.Start(number_of_faces);
   } else {
-    pb.Start(number_of_points);
+    pb.Start(point_capacity);
   }
 
   bool deduplicate_vertices = deduplicate_vertices_;
@@ -2721,7 +2808,7 @@ StatusOr<std::unique_ptr<Mesh>> GltfDecoder::DecodePrimitiveFromGltfBuffer(
     // Decode morph targets.
     for (const auto& target : primitive.targets) {
       PointCloudBuilder morph_target_pb;
-      morph_target_pb.Start(number_of_points);
+      morph_target_pb.Start(point_capacity);
 
       // Build morph target point cloud.
       DRACO_ASSIGN_OR_RETURN(
