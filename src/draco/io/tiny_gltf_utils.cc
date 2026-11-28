@@ -16,6 +16,7 @@
 
 #ifdef DRACO_TRANSCODER_SUPPORTED
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -74,7 +75,18 @@ Status TinyGltfUtils::CheckAccessorBounds(const tinygltf::Model& model,
   const size_t element_size =
       static_cast<size_t>(num_components) * component_size;
 
+  // The decoders index accessor elements with int.
+  if (accessor.count > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    return Status(Status::DRACO_ERROR, "Accessor count is too large.");
+  }
   if (accessor.count > 0) {
+    // Reject counts for which the size computation below would wrap.
+    if (accessor.count - 1 >
+        (std::numeric_limits<size_t>::max() - element_size) /
+            static_cast<size_t>(byte_stride)) {
+      return Status(Status::DRACO_ERROR,
+                    "Accessor reading past the end of the bufferView.");
+    }
     const size_t required_bytes =
         (accessor.count - 1) * byte_stride + element_size;
     if (accessor.byteOffset > buffer_view.byteLength ||

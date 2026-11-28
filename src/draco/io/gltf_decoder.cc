@@ -727,6 +727,9 @@ StatusOr<int> GltfDecoder::DecodePrimitiveIndicesCount(
     return DecodePrimitiveAttributeCount(primitive);
   }
   const tinygltf::Accessor& indices = gltf_model_.accessors[primitive.indices];
+  if (indices.type != TINYGLTF_TYPE_SCALAR) {
+    return Status(Status::DRACO_ERROR, "Indices accessor must be SCALAR.");
+  }
   return indices.count;
 }
 
@@ -748,6 +751,9 @@ StatusOr<std::vector<uint32_t>> GltfDecoder::DecodePrimitiveIndices(
         gltf_model_.accessors[primitive.indices];
     if (indices.count <= 0) {
       return Status(Status::DRACO_ERROR, "Could not convert indices.");
+    }
+    if (indices.type != TINYGLTF_TYPE_SCALAR) {
+      return Status(Status::DRACO_ERROR, "Indices accessor must be SCALAR.");
     }
     DRACO_ASSIGN_OR_RETURN(indices_data,
                            CopyDataAsUint32(gltf_model_, indices));
@@ -897,6 +903,14 @@ Status GltfDecoder::AccumulatePrimitiveStats(
     const tinygltf::Primitive& primitive) {
   DRACO_ASSIGN_OR_RETURN(const int indices_count,
                          DecodePrimitiveIndicesCount(primitive));
+  // The totals size the output builders; they must not wrap.
+  int* const total = primitive.mode == TINYGLTF_MODE_TRIANGLES
+                         ? &total_face_indices_count_
+                         : &total_point_indices_count_;
+  if (indices_count < 0 ||
+      indices_count > std::numeric_limits<int>::max() - *total) {
+    return ErrorStatus("Too many indices.");
+  }
   if (primitive.mode == TINYGLTF_MODE_TRIANGLES) {
     total_face_indices_count_ += indices_count;
   } else if (primitive.mode == TINYGLTF_MODE_POINTS) {
