@@ -69,12 +69,12 @@ Status PlyDecoder::DecodeFromBuffer(DecoderBuffer* buffer,
 Status PlyDecoder::DecodeInternal() {
   PlyReader ply_reader;
   DRACO_RETURN_IF_ERROR(ply_reader.Read(buffer()));
-  // First, decode the connectivity data.
-  if (out_mesh_)
-    DRACO_RETURN_IF_ERROR(DecodeFaceData(ply_reader.GetElementByName("face")));
-  // Decode all attributes.
+  // Decode all attributes first so the vertex count is known.
   DRACO_RETURN_IF_ERROR(
       DecodeVertexData(ply_reader.GetElementByName("vertex")));
+  // Then decode and validate the connectivity data.
+  if (out_mesh_)
+    DRACO_RETURN_IF_ERROR(DecodeFaceData(ply_reader.GetElementByName("face")));
   // In case there are no faces this is just a point cloud which does
   // not require deduplication.
   if (out_mesh_ && out_mesh_->num_faces() != 0) {
@@ -111,6 +111,8 @@ Status PlyDecoder::DecodeFaceData(const PlyElement* face_element) {
   const int64_t num_polygons = face_element->num_entries();
 
   PlyPropertyReader<PointIndex::ValueType> vertex_index_reader(vertex_indices);
+  // Faces must only reference vertices that exist.
+  const PointIndex::ValueType num_points = out_mesh_->num_points();
   Mesh::Face face;
   FaceIndex face_index(0);
   for (int i = 0; i < num_polygons; ++i) {
@@ -123,10 +125,16 @@ Status PlyDecoder::DecodeFaceData(const PlyElement* face_element) {
     // Triangulate polygon assuming the polygon is convex.
     const int64_t num_triangles = list_size - 2;
     face[0] = vertex_index_reader.ReadValue(static_cast<int>(list_offset));
+    if (face[0].value() >= num_points) {
+      return Status(Status::DRACO_ERROR, "Invalid face vertex index.");
+    }
     for (int64_t ti = 0; ti < num_triangles; ++ti) {
       for (int64_t c = 1; c < 3; ++c) {
         face[c] = vertex_index_reader.ReadValue(
             static_cast<int>(list_offset + ti + c));
+        if (face[c].value() >= num_points) {
+          return Status(Status::DRACO_ERROR, "Invalid face vertex index.");
+        }
       }
       out_mesh_->SetFace(face_index, face);
       face_index++;
