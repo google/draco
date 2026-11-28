@@ -2202,5 +2202,35 @@ TEST(GltfDecoderTest, TestSignedAttributes) {
   check_att("_INT32", draco::DT_INT32, {-100000, 0, 100000});
 }
 
+// Tests that an indices accessor that is not SCALAR is rejected.
+TEST(GltfDecoderTest, TestInvalidIndicesAccessorType) {
+  const std::string path =
+      GetTestFileFullPath("invalid_indices_accessor_type.gltf");
+  GltfDecoder mesh_decoder;
+  const auto maybe_mesh = mesh_decoder.DecodeFromFile(path);
+  EXPECT_FALSE(maybe_mesh.ok());
+  EXPECT_EQ(maybe_mesh.status().error_msg_string(),
+            "Indices accessor must be SCALAR.");
+  GltfDecoder scene_decoder;
+  const auto maybe_scene = scene_decoder.DecodeFromFileToScene(path);
+  EXPECT_FALSE(maybe_scene.ok());
+  EXPECT_EQ(maybe_scene.status().error_msg_string(),
+            "Indices accessor must be SCALAR.");
+}
+
+// Tests that an accessor with an element count that does not fit in int is
+// rejected.
+TEST(GltfDecoderTest, TestInvalidAccessorCountOverflow) {
+  const std::string path =
+      GetTestFileFullPath("invalid_accessor_count_overflow.gltf");
+  GltfDecoder mesh_decoder;
+  EXPECT_FALSE(mesh_decoder.DecodeFromFile(path).ok());
+  GltfDecoder scene_decoder;
+  const auto maybe_scene = scene_decoder.DecodeFromFileToScene(path);
+  EXPECT_FALSE(maybe_scene.ok());
+  EXPECT_EQ(maybe_scene.status().error_msg_string(),
+            "Accessor count is too large.");
+}
+
 }  // namespace draco
 #endif  // DRACO_TRANSCODER_SUPPORTED

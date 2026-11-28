@@ -78,7 +78,8 @@ class TinyGltfUtils {
     return CopyDataAsFloatImpl<T>(model, accessor);
   }
 
-  // Checks if the accessor data is within the buffer bounds.
+  // Checks if the accessor data is within the buffer bounds and the element
+  // count fits in int.
   static Status CheckAccessorBounds(const tinygltf::Model& model,
                                     const tinygltf::Accessor& accessor);
 
