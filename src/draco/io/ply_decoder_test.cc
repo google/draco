@@ -88,4 +88,19 @@ TEST_F(PlyDecoderTest, TestPlyDecodingAll) {
   test_decoding("delim_test.ply");
 }
 
+TEST_F(PlyDecoderTest, TestPlyInvalidFaceIndices) {
+  // Faces that reference vertices that do not exist must be rejected.
+  const std::string file_names[] = {"invalid_face_index.ply",
+                                    "invalid_negative_face_index.ply"};
+  for (const std::string& file_name : file_names) {
+    const std::string path = GetTestFileFullPath(file_name);
+    PlyDecoder decoder;
+    Mesh mesh;
+    const Status status = decoder.DecodeFromFile(path, &mesh);
+    EXPECT_FALSE(status.ok()) << file_name;
+    EXPECT_EQ(status.error_msg_string(), "Invalid face vertex index.")
+        << file_name;
+  }
+}
+
 }  // namespace draco
