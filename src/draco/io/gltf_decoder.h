@@ -632,6 +632,11 @@ class GltfDecoder {
   // Next point index used when adding attribute data to the point cloud.
   int next_point_id_;
 
+  // True while decoding a primitive whose point cloud must keep the input
+  // vertex ids (morph targets, joints). Otherwise points are stored in the
+  // order given by the indices.
+  bool keep_vertex_ids_;
+
   // Total number of indices from all the meshes and primitives.
   int total_face_indices_count_;
   int total_point_indices_count_;

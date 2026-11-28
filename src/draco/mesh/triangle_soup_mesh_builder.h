@@ -41,6 +41,9 @@ class TriangleSoupMeshBuilder {
   // rewrite our attribute resizing functions.
   void Start(int num_faces);
 
+  // Returns the number of faces the builder was started with.
+  int64_t num_faces() const { return mesh_ ? mesh_->num_faces() : 0; }
+
 #ifdef DRACO_TRANSCODER_SUPPORTED
   // Sets mesh name.
   void SetName(const std::string& name);

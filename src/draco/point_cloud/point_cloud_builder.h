@@ -54,6 +54,11 @@ class PointCloudBuilder {
   // The behavior of other functions is undefined before this method is called.
   void Start(PointIndex::ValueType num_points);
 
+  // Returns the number of points the builder was started with.
+  PointIndex::ValueType num_points() const {
+    return point_cloud_ ? point_cloud_->num_points() : 0;
+  }
+
   int AddAttribute(GeometryAttribute::Type attribute_type,
                    int8_t num_components, DataType data_type);
   int AddAttribute(GeometryAttribute::Type attribute_type,

@@ -2202,5 +2202,57 @@ TEST(GltfDecoderTest, TestSignedAttributes) {
   check_att("_INT32", draco::DT_INT32, {-100000, 0, 100000});
 }
 
+// Tests a point primitive whose index values are greater than the number of
+// its indices. The points are stored in the order given by the indices.
+TEST(GltfDecoderTest, TestPointPrimitiveWithSparseIndices) {
+  const std::string path = GetTestFileFullPath("points_sparse_indices.gltf");
+  // The file has 8 vertices and a point primitive with indices [5, 7].
+  const float expected_x[] = {6.f, 8.f};
+
+  GltfDecoder mesh_decoder;
+  auto maybe_mesh = mesh_decoder.DecodeFromFile(path);
+  ASSERT_TRUE(maybe_mesh.ok()) << maybe_mesh.status();
+  const std::unique_ptr<Mesh> mesh = std::move(maybe_mesh).value();
+  ASSERT_EQ(mesh->num_points(), 2);
+  const PointAttribute* pos =
+      mesh->GetNamedAttribute(GeometryAttribute::POSITION);
+  ASSERT_NE(pos, nullptr);
+  for (PointIndex i(0); i < 2; ++i) {
+    float value[3];
+    pos->GetMappedValue(i, value);
+    EXPECT_EQ(value[0], expected_x[i.value()]);
+  }
+
+  GltfDecoder scene_decoder;
+  auto maybe_scene = scene_decoder.DecodeFromFileToScene(path);
+  ASSERT_TRUE(maybe_scene.ok()) << maybe_scene.status();
+  const std::unique_ptr<Scene> scene = std::move(maybe_scene).value();
+  ASSERT_EQ(scene->NumMeshes(), 1);
+  EXPECT_EQ(scene->GetMesh(MeshIndex(0)).num_points(), 2);
+}
+
+// Tests primitives with joints or morph targets whose index values are greater
+// than the number of their indices. Such primitives keep the input vertex ids.
+TEST(GltfDecoderTest, TestSkinAndMorphPrimitivesWithHighIndices) {
+  const std::string file_names[] = {"skinned_triangle_high_indices.gltf",
+                                    "morph_triangle_high_indices.gltf"};
+  for (const std::string& file_name : file_names) {
+    const std::string path = GetTestFileFullPath(file_name);
+    GltfDecoder decoder;
+    auto maybe_scene = decoder.DecodeFromFileToScene(path);
+    ASSERT_TRUE(maybe_scene.ok()) << file_name << ": " << maybe_scene.status();
+    const std::unique_ptr<Scene> scene = std::move(maybe_scene).value();
+    ASSERT_EQ(scene->NumMeshes(), 1) << file_name;
+    const Mesh& mesh = scene->GetMesh(MeshIndex(0));
+    // Each file has 24 vertices and one triangle that uses the last vertex.
+    EXPECT_EQ(mesh.num_points(), 24) << file_name;
+    ASSERT_EQ(mesh.num_faces(), 1) << file_name;
+    const Mesh::Face& face = mesh.face(FaceIndex(0));
+    for (int c = 0; c < 3; ++c) {
+      EXPECT_LT(face[c].value(), mesh.num_points()) << file_name;
+    }
+  }
+}
+
 }  // namespace draco
 #endif  // DRACO_TRANSCODER_SUPPORTED
