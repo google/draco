@@ -439,12 +439,20 @@ bool ObjDecoder::ParseFace(Status* status) {
     // Parse face indices.
     int num_valid_indices = 0;
     for (int i = 0; i < kMaxCorners; ++i) {
-      if (!ParseVertexIndices(&indices[i])) {
-        if (i >= 3) {
-          // It's OK if there is no fourth or higher vertex index.
-          // Faces can be triangles (3 indices), quads (4 indices), etc.
+      if (i >= 3) {
+        // The counting pass counted every whitespace-separated token on the
+        // line as a corner, so this pass must either decode each of them or
+        // reject the face. Only an end of line (or a comment) may terminate
+        // the list of indices early; otherwise the point map would be left
+        // with uninitialized entries that later crash deduplication.
+        parser::SkipCharacters(buffer(), " \t");
+        char next;
+        if (!buffer()->Peek(&next) || next == '\n' || next == '\r' ||
+            next == '#') {
           break;
         }
+      }
+      if (!ParseVertexIndices(&indices[i])) {
         *status = Status(Status::DRACO_ERROR, "Failed to parse vertex indices");
         return true;
       }
@@ -488,7 +496,7 @@ bool ObjDecoder::ParseFace(Status* status) {
     parser::SkipWhitespace(buffer());
     int num_indices = 0;
     bool is_end = false;
-    while (buffer()->Peek(&c) && c != '\n') {
+    while (buffer()->Peek(&c) && c != '\n' && c != '#') {
       if (parser::PeekWhitespace(buffer(), &is_end)) {
         buffer()->Advance(1);
       } else {
