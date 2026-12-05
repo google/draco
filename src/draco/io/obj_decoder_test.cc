@@ -346,6 +346,42 @@ TEST_F(ObjDecoderTest, TestBug12VertexOutOfBounds) {
   EXPECT_EQ(status.code(), draco::Status::DRACO_ERROR);
 }
 
+TEST_F(ObjDecoderTest, TestFaceWithInvalidExtraIndices) {
+  // The counting pass counts every whitespace-separated token of a face,
+  // while the decoding pass rejects a zero position index. A face that has
+  // more tokens than decodable corners must be rejected instead of leaving
+  // uninitialized entries in the point map.
+  const std::string obj_data =
+      "v 0 0 0\n"
+      "v 1 0 0\n"
+      "v 0 1 0\n"
+      "v 0 1 0\n"
+      "f 1 2 1 2 1 0 0\n";
+  DecoderBuffer buffer;
+  buffer.Init(obj_data.data(), obj_data.size());
+  ObjDecoder decoder;
+  Mesh mesh;
+  const Status status = decoder.DecodeFromBuffer(&buffer, &mesh);
+  EXPECT_FALSE(status.ok());
+}
+
+TEST_F(ObjDecoderTest, TestFaceWithTrailingComment) {
+  // A trailing comment must terminate the list of face indices in both the
+  // counting and the decoding pass.
+  const std::string obj_data =
+      "v 0 0 0\n"
+      "v 1 0 0\n"
+      "v 0 1 0\n"
+      "f 1 2 3 # triangle\n";
+  DecoderBuffer buffer;
+  buffer.Init(obj_data.data(), obj_data.size());
+  ObjDecoder decoder;
+  Mesh mesh;
+  const Status status = decoder.DecodeFromBuffer(&buffer, &mesh);
+  EXPECT_TRUE(status.ok());
+  EXPECT_EQ(mesh.num_faces(), 1);
+}
+
 TEST_F(ObjDecoderTest, TestFacesWithoutPositions) {
   // Test that an OBJ file with faces but no vertex positions returns an error
   // instead of crashing.
