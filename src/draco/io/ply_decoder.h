@@ -48,7 +48,7 @@ class PlyDecoder {
   DecoderBuffer* buffer() { return &buffer_; }
 
  private:
-  Status DecodeFaceData(const PlyElement* face_element);
+  Status DecodeFaceData(const PlyElement* face_element, int64_t num_vertices);
   Status DecodeVertexData(const PlyElement* vertex_element);
 
   template <typename DataTypeT>

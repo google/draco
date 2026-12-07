@@ -70,8 +70,13 @@ Status PlyDecoder::DecodeInternal() {
   PlyReader ply_reader;
   DRACO_RETURN_IF_ERROR(ply_reader.Read(buffer()));
   // First, decode the connectivity data.
-  if (out_mesh_)
-    DRACO_RETURN_IF_ERROR(DecodeFaceData(ply_reader.GetElementByName("face")));
+  if (out_mesh_) {
+    const PlyElement *vertex_element = ply_reader.GetElementByName("vertex");
+    const int64_t num_vertices =
+        vertex_element == nullptr ? 0 : vertex_element->num_entries();
+    DRACO_RETURN_IF_ERROR(
+        DecodeFaceData(ply_reader.GetElementByName("face"), num_vertices));
+  }
   // Decode all attributes.
   DRACO_RETURN_IF_ERROR(
       DecodeVertexData(ply_reader.GetElementByName("vertex")));
@@ -91,7 +96,8 @@ Status PlyDecoder::DecodeInternal() {
   return OkStatus();
 }
 
-Status PlyDecoder::DecodeFaceData(const PlyElement* face_element) {
+Status PlyDecoder::DecodeFaceData(const PlyElement* face_element,
+                                  int64_t num_vertices) {
   // We accept point clouds now.
   if (face_element == nullptr) {
     return OkStatus();
@@ -127,6 +133,16 @@ Status PlyDecoder::DecodeFaceData(const PlyElement* face_element) {
       for (int64_t c = 1; c < 3; ++c) {
         face[c] = vertex_index_reader.ReadValue(
             static_cast<int>(list_offset + ti + c));
+      }
+      // Ensure the decoded vertex indices are within the range defined by the
+      // vertex element. Otherwise they would reference out-of-bounds points
+      // when the connectivity is processed later (e.g. during point id
+      // deduplication).
+      for (int64_t c = 0; c < 3; ++c) {
+        if (face[c].value() >= num_vertices) {
+          return Status(Status::DRACO_ERROR,
+                        "Face uses an out-of-bounds vertex index");
+        }
       }
       out_mesh_->SetFace(face_index, face);
       face_index++;
