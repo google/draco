@@ -88,4 +88,36 @@ TEST_F(PlyDecoderTest, TestPlyDecodingAll) {
   test_decoding("delim_test.ply");
 }
 
+TEST_F(PlyDecoderTest, TestOutOfBoundsFaceIndexRejected) {
+  // Construct a minimal binary PLY with two (identical) vertices and a single
+  // triangle whose last index is far out of range. A malformed index like this
+  // must be rejected instead of being used to access out-of-bounds memory while
+  // the connectivity is processed (e.g. during point id deduplication).
+  std::string data =
+      "ply\n"
+      "format binary_little_endian 1.0\n"
+      "element vertex 2\n"
+      "property float x\n"
+      "property float y\n"
+      "property float z\n"
+      "element face 1\n"
+      "property list uchar int vertex_indices\n"
+      "end_header\n";
+  const float zero = 0.f;
+  for (int i = 0; i < 6; ++i) {
+    data.append(reinterpret_cast<const char *>(&zero), sizeof(zero));
+  }
+  const uint8_t list_size = 3;
+  data.append(reinterpret_cast<const char *>(&list_size), sizeof(list_size));
+  const int32_t indices[3] = {0, 1, 0x40000000};
+  data.append(reinterpret_cast<const char *>(indices), sizeof(indices));
+
+  DecoderBuffer buffer;
+  buffer.Init(data.data(), data.size());
+  Mesh mesh;
+  PlyDecoder decoder;
+  const Status status = decoder.DecodeFromBuffer(&buffer, &mesh);
+  ASSERT_FALSE(status.ok());
+}
+
 }  // namespace draco
