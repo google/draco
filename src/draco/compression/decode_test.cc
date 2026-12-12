@@ -242,4 +242,52 @@ TEST_F(DecodeTest, TestSkipAttributeTransformUniqueId) {
             << std::endl;
 }
 
+#ifdef DRACO_BACKWARDS_COMPATIBILITY_SUPPORTED
+TEST_F(DecodeTest, TestKdTreePointCountMismatch) {
+  // A legacy (pre-2.3) kd-tree point cloud whose geometry header declares more
+  // points than the kd-tree attribute payload. Decoding must fail instead of
+  // producing a point cloud whose num_points() exceeds the attribute size,
+  // which would let a per-point attribute read run past the attribute buffer.
+  auto push_u8 = [](std::vector<char> *b, uint32_t v) {
+    b->push_back(static_cast<char>(v & 0xff));
+  };
+  auto push_u16 = [&](std::vector<char> *b, uint32_t v) {
+    push_u8(b, v);
+    push_u8(b, v >> 8);
+  };
+  auto push_u32 = [&](std::vector<char> *b, uint32_t v) {
+    push_u8(b, v);
+    push_u8(b, v >> 8);
+    push_u8(b, v >> 16);
+    push_u8(b, v >> 24);
+  };
+
+  std::vector<char> data;
+  data.insert(data.end(), {'D', 'R', 'A', 'C', 'O'});
+  push_u8(&data, 2);     // version major
+  push_u8(&data, 2);     // version minor (< 2.3 -> legacy kd-tree path)
+  push_u8(&data, 0);     // encoder type = POINT_CLOUD
+  push_u8(&data, 1);     // encoder method = kd-tree
+  push_u16(&data, 0);    // flags
+  push_u32(&data, 1000);  // geometry num_points
+  push_u8(&data, 1);     // num attribute decoders
+  push_u8(&data, 1);     // num attributes (varint)
+  push_u8(&data, 0);     // attribute type = POSITION
+  push_u8(&data, 6);     // data type = DT_UINT32
+  push_u8(&data, 3);     // num components
+  push_u8(&data, 0);     // normalized
+  push_u8(&data, 0);     // unique id (varint)
+  push_u8(&data, 1);     // method = kKdTreeIntegerEncoding
+  push_u8(&data, 0);     // compression level
+  push_u32(&data, 0);    // payload num_points (disagrees with 1000 above)
+  push_u32(&data, 1);    // kd-tree bit length
+  push_u32(&data, 0);    // kd-tree num points
+
+  draco::DecoderBuffer buffer;
+  buffer.Init(data.data(), data.size());
+  draco::Decoder decoder;
+  ASSERT_FALSE(decoder.DecodePointCloudFromBuffer(&buffer).ok());
+}
+#endif
+
 }  // namespace
