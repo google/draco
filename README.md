@@ -275,13 +275,17 @@ For a simple example of using Unity with Draco see [README](unity/README.md) in 
 WASM and JavaScript Decoders
 ----------------------------
 
-It is recommended to always pull your Draco WASM and JavaScript decoders from:
+When loading Draco from GStatic, pin the JavaScript wrapper and WASM binary to
+the same release. For example, to use Draco 1.5.9:
 
-~~~~~ bash
-https://www.gstatic.com/draco/v1/decoders/
+~~~~~ text
+https://www.gstatic.com/draco/versioned/decoders/1.5.9/draco_wasm_wrapper.js
+https://www.gstatic.com/draco/versioned/decoders/1.5.9/draco_decoder.wasm
 ~~~~~
 
-Users will benefit from having the Draco decoder in cache as more sites start using the static URL.
+Using a versioned URL avoids loading mismatched files while a new release
+propagates. Browsers may partition their caches by site, so don't rely on
+another site having already loaded the decoder.
 
 Command Line Applications
 ------------------------
