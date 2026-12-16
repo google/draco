@@ -27,9 +27,8 @@
     <div>
         <pre id="fileDisplayArea"><pre>
     </div>
-    <script src="https://cdn.rawgit.com/mrdoob/three.js/dev/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.127.0/build/three.min.js"></script>
     <script src="DRACOLoader.js"></script>
-    <script src="geometry_helper.js"></script>
     <script>
       'use strict';
       // Configure decoder and create loader.
@@ -119,7 +118,9 @@
                 fileDisplayArea.innerText = 'Decode time = ' + dracoLoader.decode_time + '\n' +
                                             'Import time = ' + dracoLoader.import_time;
               }
-              var material = new THREE.MeshStandardMaterial({vertexColors: THREE.VertexColors});
+              var material = new THREE.MeshStandardMaterial({
+                vertexColors: bufferGeometry.attributes.color !== undefined
+              });
 
               var geometry;
               // Point cloud does not have face indices.
@@ -127,8 +128,7 @@
                 geometry = new THREE.Points(bufferGeometry, material);
               } else {
                 if (bufferGeometry.attributes.normal === undefined) {
-                  var geometryHelper = new GeometryHelper();
-                  geometryHelper.computeVertexNormals(bufferGeometry);
+                  bufferGeometry.computeVertexNormals();
                 }
                 geometry = new THREE.Mesh(bufferGeometry, material);
               }
