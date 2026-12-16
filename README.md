@@ -380,23 +380,24 @@ quantization of the position attribute:
 C++ Decoder API
 ---------------
 
-If you'd like to add decoding to your applications you will need to include
-the `draco_dec` library. In order to use the Draco decoder you need to
-initialize a `DecoderBuffer` with the compressed data. Then call
-`DecodeMeshFromBuffer()` to return a decoded mesh object or call
-`DecodePointCloudFromBuffer()` to return a decoded `PointCloud` object. For
-example:
+To decode compressed data, include `draco/compression/decode.h` and link the
+`draco` library. Initialize a `DecoderBuffer` with the compressed data. Use a
+`Decoder` to decode a mesh or point cloud. Each decoder call below returns a
+`StatusOr`. Check `ok()`, then take the decoded geometry with
+`std::move(mesh).value()` or `std::move(pc).value()`.
 
 ~~~~~ cpp
 draco::DecoderBuffer buffer;
 buffer.Init(data.data(), data.size());
 
-const draco::EncodedGeometryType geom_type =
-    draco::GetEncodedGeometryType(&buffer);
-if (geom_type == draco::TRIANGULAR_MESH) {
-  unique_ptr<draco::Mesh> mesh = draco::DecodeMeshFromBuffer(&buffer);
-} else if (geom_type == draco::POINT_CLOUD) {
-  unique_ptr<draco::PointCloud> pc = draco::DecodePointCloudFromBuffer(&buffer);
+const auto geom_type = draco::Decoder::GetEncodedGeometryType(&buffer);
+if (geom_type.ok()) {
+  draco::Decoder decoder;
+  if (geom_type.value() == draco::TRIANGULAR_MESH) {
+    auto mesh = decoder.DecodeMeshFromBuffer(&buffer);
+  } else if (geom_type.value() == draco::POINT_CLOUD) {
+    auto pc = decoder.DecodePointCloudFromBuffer(&buffer);
+  }
 }
 ~~~~~
 
@@ -407,14 +408,15 @@ Please see [src/draco/mesh/mesh.h](src/draco/mesh/mesh.h) for the full `Mesh` cl
 Javascript Encoder API
 ----------------------
 The Javascript encoder is located in `javascript/draco_encoder.js`. The encoder
-API can be used to compress mesh and point cloud. In order to use the encoder,
-you need to first create an instance of `DracoEncoderModule`. Then use this
-instance to create `MeshBuilder` and `Encoder` objects. `MeshBuilder` is used
-to construct a mesh from geometry data that could be later compressed by
-`Encoder`. First create a mesh object using `new encoderModule.Mesh()` . Then,
+API can be used to compress mesh and point cloud. Call `DracoEncoderModule()`
+and await the returned promise in an async function or JavaScript module.
+Use the resolved module to create `MeshBuilder` and `Encoder` objects.
+Use `MeshBuilder` to construct a mesh from geometry data that `Encoder` can
+compress. First create a mesh object using `new encoderModule.Mesh()`. Then,
 use `AddFacesToMesh()` to add indices to the mesh and use
 `AddFloatAttributeToMesh()` to add attribute data to the mesh, e.g. position,
-normal, color and texture coordinates. After a mesh is constructed, you could
+normal, color and texture coordinates. Provide texture coordinates as packed
+pairs of `u` and `v` values. After a mesh is constructed, you could
 then use `EncodeMeshToDracoBuffer()` to compress the mesh. For example:
 
 ~~~~~ js
@@ -424,13 +426,13 @@ const mesh = {
   normals : new Float32Array(normals)
 };
 
-const encoderModule = DracoEncoderModule();
+const encoderModule = await DracoEncoderModule();
 const encoder = new encoderModule.Encoder();
 const meshBuilder = new encoderModule.MeshBuilder();
 const dracoMesh = new encoderModule.Mesh();
 
 const numFaces = mesh.indices.length / 3;
-const numPoints = mesh.vertices.length;
+const numPoints = mesh.vertices.length / 3;
 meshBuilder.AddFacesToMesh(dracoMesh, numFaces, mesh.indices);
 
 meshBuilder.AddFloatAttributeToMesh(dracoMesh, encoderModule.POSITION,
@@ -445,7 +447,7 @@ if (mesh.hasOwnProperty('colors')) {
 }
 if (mesh.hasOwnProperty('texcoords')) {
   meshBuilder.AddFloatAttributeToMesh(
-    dracoMesh, encoderModule.TEX_COORD, numPoints, 3, mesh.texcoords);
+    dracoMesh, encoderModule.TEX_COORD, numPoints, 2, mesh.texcoords);
 }
 
 if (method === "edgebreaker") {
@@ -469,9 +471,9 @@ Javascript Decoder API
 ----------------------
 
 The Javascript decoder is located in [javascript/draco_decoder.js](javascript/draco_decoder.js). The
-Javascript decoder can decode mesh and point cloud. In order to use the
-decoder, you must first create an instance of `DracoDecoderModule`. The
-instance is then used to create `DecoderBuffer` and `Decoder` objects. Set
+Javascript decoder can decode mesh and point cloud. Call `DracoDecoderModule()`
+and await the returned promise in an async function or JavaScript module.
+Use the resolved module to create `DecoderBuffer` and `Decoder` objects. Set
 the encoded data in the `DecoderBuffer`. Then call `GetEncodedGeometryType()`
 to identify the type of geometry, e.g. mesh or point cloud. Then call either
 `DecodeBufferToMesh()` or `DecodeBufferToPointCloud()`, which will return
@@ -479,7 +481,7 @@ a Mesh object or a point cloud. For example:
 
 ~~~~~ js
 // Create the Draco decoder.
-const decoderModule = DracoDecoderModule();
+const decoderModule = await DracoDecoderModule();
 const buffer = new decoderModule.DecoderBuffer();
 buffer.Init(byteArray, byteArray.length);
 
@@ -525,9 +527,9 @@ of attributes, name of sub-objects and customized information.
 For one mesh and point cloud, it can have one top-level geometry metadata class.
 The top-level metadata then can have hierarchical metadata. Other than that,
 the top-level metadata can have metadata for each attribute which is called
-attribute metadata. The attribute metadata should be initialized with the
-correspondent attribute id within the mesh. The metadata API is provided both
-in C++ and Javascript.
+attribute metadata. In C++, `PointCloud::AddAttributeMetadata()` associates the
+metadata with the given attribute. The metadata API is provided both in C++ and
+Javascript.
 For example, to add metadata in C++:
 
 ~~~~~ cpp
@@ -545,8 +547,7 @@ pos_att.Init(draco::GeometryAttribute::POSITION, nullptr, 3,
 const uint32_t pos_att_id = pc.AddAttribute(pos_att, false, 0);
 
 std::unique_ptr<draco::AttributeMetadata> pos_metadata =
-    std::unique_ptr<draco::AttributeMetadata>(
-        new draco::AttributeMetadata(pos_att_id));
+    std::unique_ptr<draco::AttributeMetadata>(new draco::AttributeMetadata());
 pos_metadata->AddEntryString("name", "position");
 
 // Directly add attribute metadata to geometry.
