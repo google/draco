@@ -1,5 +1,6 @@
 #include "draco/mesh/corner_table.h"
 
+#include <limits>
 #include <memory>
 
 #include "draco/core/draco_test_utils.h"
@@ -121,6 +122,26 @@ TEST_F(CornerTableTest, TestNewFace) {
   ASSERT_EQ(ct->Vertex(CornerIndex(3 * 12 + 0)), 6);
   ASSERT_EQ(ct->Vertex(CornerIndex(3 * 12) + 1), 7);
   ASSERT_EQ(ct->Vertex(CornerIndex(3 * 12) + 2), new_vi);
+}
+
+TEST_F(CornerTableTest, TestInvalidVertexIndex) {
+  // Faces referencing kInvalidVertexIndex (or any id that does not fit in
+  // the int vertex count) must be rejected instead of writing out of
+  // bounds in ComputeOppositeCorners, where id + 1 wraps to 0.
+  IndexTypeVector<FaceIndex, CornerTable::FaceType> faces(1);
+  faces[FaceIndex(0)] = {{VertexIndex(0), VertexIndex(1),
+                          kInvalidVertexIndex}};
+  EXPECT_EQ(CornerTable::Create(faces), nullptr);
+
+  faces[FaceIndex(0)] = {
+      {VertexIndex(0), VertexIndex(1),
+       VertexIndex(
+           static_cast<uint32_t>(std::numeric_limits<int>::max()))}};
+  EXPECT_EQ(CornerTable::Create(faces), nullptr);
+
+  // A regular face is still accepted.
+  faces[FaceIndex(0)] = {{VertexIndex(0), VertexIndex(1), VertexIndex(2)}};
+  EXPECT_NE(CornerTable::Create(faces), nullptr);
 }
 
 }  // namespace draco
