@@ -101,6 +101,14 @@ bool CornerTable::ComputeOppositeCorners(int* num_vertices) {
   num_corners_on_vertices.reserve(num_corners());
   for (CornerIndex c(0); c < num_corners(); ++c) {
     const VertexIndex v1 = Vertex(c);
+    // Reject invalid vertex ids (including kInvalidVertexIndex). Without
+    // this check, v1.value() + 1 below wraps to 0 for kInvalidVertexIndex,
+    // the resize becomes a no-op, and the increment writes out of bounds.
+    // Ids >= INT_MAX also cannot be represented in the int |num_vertices|.
+    if (v1.value() >=
+        static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+      return false;
+    }
     if (v1.value() >= static_cast<int>(num_corners_on_vertices.size())) {
       num_corners_on_vertices.resize(v1.value() + 1, 0);
     }
