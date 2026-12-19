@@ -365,6 +365,10 @@ bool KdTreeAttributesDecoder::DecodeDataNeededByPortableTransforms(
     if (!in_buffer->Decode(&num_points)) {
       return false;
     }
+    if (num_points !=
+        static_cast<uint32_t>(GetDecoder()->point_cloud()->num_points())) {
+      return false;
+    }
     att->Reset(num_points);
     FloatPointsTreeDecoder decoder;
     decoder.set_num_points_from_header(num_points);
@@ -386,6 +390,10 @@ bool KdTreeAttributesDecoder::DecodeDataNeededByPortableTransforms(
 
     uint32_t num_points;
     if (!in_buffer->Decode(&num_points)) {
+      return false;
+    }
+    if (num_points !=
+        static_cast<uint32_t>(GetDecoder()->point_cloud()->num_points())) {
       return false;
     }
 
