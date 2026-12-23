@@ -39,6 +39,9 @@ class EntryValue {
 
   template <typename DataTypeT>
   explicit EntryValue(const std::vector<DataTypeT>& data) {
+    if (data.empty()) {
+      return;
+    }
     const size_t total_size = sizeof(DataTypeT) * data.size();
     data_.resize(total_size);
     memcpy(&data_[0], &data[0], total_size);
@@ -60,7 +63,8 @@ class EntryValue {
   template <typename DataTypeT>
   bool GetValue(std::vector<DataTypeT>* value) const {
     if (data_.empty()) {
-      return false;
+      value->clear();
+      return true;
     }
     const size_t data_type_size = sizeof(DataTypeT);
     if (data_.size() % data_type_size != 0) {
