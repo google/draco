@@ -18,23 +18,14 @@
 
 namespace draco {
 
-EntryValue::EntryValue(const EntryValue& value) {
-  data_.resize(value.data_.size());
-  memcpy(&data_[0], &value.data_[0], value.data_.size());
-}
+EntryValue::EntryValue(const EntryValue& value) : data_(value.data_) {}
 
-EntryValue::EntryValue(const std::string& value) {
-  data_.resize(value.size());
-  memcpy(&data_[0], &value[0], value.size());
-}
+EntryValue::EntryValue(const std::string& value)
+    : data_(value.begin(), value.end()) {}
 
 template <>
 bool EntryValue::GetValue(std::string* value) const {
-  if (data_.empty()) {
-    return false;
-  }
-  value->resize(data_.size());
-  memcpy(&value->at(0), &data_[0], data_.size());
+  value->assign(data_.begin(), data_.end());
   return true;
 }
 

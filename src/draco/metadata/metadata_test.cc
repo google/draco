@@ -98,6 +98,25 @@ TEST_F(MetadataTest, TestBinaryEntry) {
   }
 }
 
+TEST_F(MetadataTest, TestEmptyEntries) {
+  metadata.AddEntryString("string", "");
+  metadata.AddEntryIntArray("int_array", {});
+  metadata.AddEntryBinary("binary_data", {});
+  // Copy the metadata to check that empty values can be copied as well.
+  const draco::Metadata copy(metadata);
+
+  std::string string_value = "not empty";
+  ASSERT_TRUE(copy.GetEntryString("string", &string_value));
+  ASSERT_TRUE(string_value.empty());
+  std::vector<int32_t> int_array = {1};
+  ASSERT_TRUE(copy.GetEntryIntArray("int_array", &int_array));
+  ASSERT_TRUE(int_array.empty());
+  std::vector<uint8_t> binary_data = {1};
+  ASSERT_TRUE(copy.GetEntryBinary("binary_data", &binary_data));
+  ASSERT_TRUE(binary_data.empty());
+  ASSERT_FALSE(copy.GetEntryString("missing", &string_value));
+}
+
 TEST_F(MetadataTest, TestNestedMetadata) {
   std::unique_ptr<draco::Metadata> sub_metadata =
       std::unique_ptr<draco::Metadata>(new draco::Metadata());

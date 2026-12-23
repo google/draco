@@ -145,6 +145,17 @@ TEST_F(MetadataEncoderTest, TestEncodingBinaryEntry) {
   TestEncodingMetadata();
 }
 
+TEST_F(MetadataEncoderTest, TestEncodingEmptyEntries) {
+  metadata.AddEntryString("string", "");
+  metadata.AddEntryIntArray("int_array", {});
+  metadata.AddEntryDoubleArray("double_array", {});
+  metadata.AddEntryBinary("binary_data", {});
+  metadata.AddEntryInt("int", 100);
+  ASSERT_EQ(metadata.num_entries(), 5);
+
+  TestEncodingMetadata();
+}
+
 TEST_F(MetadataEncoderTest, TestEncodingNestedMetadata) {
   metadata.AddEntryDouble("double", 1.234);
   std::unique_ptr<draco::Metadata> sub_metadata =
@@ -163,5 +174,37 @@ TEST_F(MetadataEncoderTest, TestEncodingGeometryMetadata) {
   ASSERT_TRUE(geometry_metadata.AddAttributeMetadata(std::move(att_metadata)));
 
   TestEncodingGeometryMetadata();
+}
+
+// Entry names are limited to 255 characters. Longer names must be reported at
+// every level of the metadata, not only at the top one.
+TEST_F(MetadataEncoderTest, TestEncodingTooLongNames) {
+  const std::string valid_name(255, 'a');
+  const std::string long_name(256, 'a');
+
+  metadata.AddEntryInt(valid_name, 100);
+  TestEncodingMetadata();
+
+  draco::Metadata long_entry;
+  long_entry.AddEntryInt(long_name, 100);
+  ASSERT_FALSE(encoder.EncodeMetadata(&encoder_buffer, &long_entry));
+
+  draco::Metadata nested;
+  nested.AddSubMetadata(
+      "sub", std::unique_ptr<draco::Metadata>(new draco::Metadata(long_entry)));
+  ASSERT_FALSE(encoder.EncodeMetadata(&encoder_buffer, &nested));
+
+  geometry_metadata.AddEntryInt(long_name, 100);
+  ASSERT_FALSE(
+      encoder.EncodeGeometryMetadata(&encoder_buffer, &geometry_metadata));
+
+  draco::GeometryMetadata long_attribute_entry;
+  std::unique_ptr<draco::AttributeMetadata> att_metadata =
+      std::unique_ptr<draco::AttributeMetadata>(new draco::AttributeMetadata);
+  att_metadata->AddEntryInt(long_name, 100);
+  ASSERT_TRUE(
+      long_attribute_entry.AddAttributeMetadata(std::move(att_metadata)));
+  ASSERT_FALSE(
+      encoder.EncodeGeometryMetadata(&encoder_buffer, &long_attribute_entry));
 }
 }  // namespace

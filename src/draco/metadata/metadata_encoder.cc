@@ -42,7 +42,9 @@ bool MetadataEncoder::EncodeMetadata(EncoderBuffer* out_buffer,
     if (!EncodeString(out_buffer, sub_metadata_entry.first)) {
       return false;
     }
-    EncodeMetadata(out_buffer, sub_metadata_entry.second.get());
+    if (!EncodeMetadata(out_buffer, sub_metadata_entry.second.get())) {
+      return false;
+    }
   }
 
   return true;
@@ -55,8 +57,7 @@ bool MetadataEncoder::EncodeAttributeMetadata(
   }
   // Encode attribute id.
   EncodeVarint(metadata->att_unique_id(), out_buffer);
-  EncodeMetadata(out_buffer, static_cast<const Metadata*>(metadata));
-  return true;
+  return EncodeMetadata(out_buffer, static_cast<const Metadata*>(metadata));
 }
 
 bool MetadataEncoder::EncodeGeometryMetadata(EncoderBuffer* out_buffer,
@@ -71,12 +72,12 @@ bool MetadataEncoder::EncodeGeometryMetadata(EncoderBuffer* out_buffer,
   EncodeVarint(static_cast<uint32_t>(att_metadatas.size()), out_buffer);
   // Encode each attribute metadata
   for (auto&& att_metadata : att_metadatas) {
-    EncodeAttributeMetadata(out_buffer, att_metadata.get());
+    if (!EncodeAttributeMetadata(out_buffer, att_metadata.get())) {
+      return false;
+    }
   }
   // Encode normal metadata part.
-  EncodeMetadata(out_buffer, static_cast<const Metadata*>(metadata));
-
-  return true;
+  return EncodeMetadata(out_buffer, static_cast<const Metadata*>(metadata));
 }
 
 bool MetadataEncoder::EncodeString(EncoderBuffer* out_buffer,

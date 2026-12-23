@@ -128,14 +128,12 @@ bool MetadataDecoder::DecodeEntry(Metadata* metadata) {
   if (!DecodeVarint(&data_size, buffer_)) {
     return false;
   }
-  if (data_size == 0) {
-    return false;
-  }
   if (data_size > buffer_->remaining_size()) {
     return false;
   }
   std::vector<uint8_t> entry_value(data_size);
-  if (!buffer_->Decode(&entry_value[0], data_size)) {
+  // The value can be empty, e.g. for an empty string or array.
+  if (data_size > 0 && !buffer_->Decode(&entry_value[0], data_size)) {
     return false;
   }
   metadata->AddEntryBinary(entry_name, entry_value);
