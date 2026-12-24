@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 #include "draco/core/status.h"
 #include "draco/io/parser_utils.h"
@@ -76,7 +77,8 @@ Status PlyReader::ParseHeader(DecoderBuffer* buffer) {
     if (end) {
       break;
     }
-    if (ParseElement(buffer)) {
+    DRACO_ASSIGN_OR_RETURN(bool element_parsed, ParseElement(buffer));
+    if (element_parsed) {
       continue;
     }
     DRACO_ASSIGN_OR_RETURN(bool property_parsed, ParseProperty(buffer));
@@ -102,7 +104,7 @@ StatusOr<bool> PlyReader::ParseEndHeader(DecoderBuffer* buffer) {
   return true;
 }
 
-bool PlyReader::ParseElement(DecoderBuffer* buffer) {
+StatusOr<bool> PlyReader::ParseElement(DecoderBuffer* buffer) {
   DecoderBuffer line_buffer(*buffer);
   std::string line;
   parser::ParseLine(&line_buffer, &line);
@@ -114,6 +116,9 @@ bool PlyReader::ParseElement(DecoderBuffer* buffer) {
     element_name = words[1];
     const std::string count_str = words[2];
     count = strtoll(count_str.c_str(), nullptr, 10);  // NOLINT
+    if (count < 0 || count > std::numeric_limits<int>::max()) {
+      return Status(Status::INVALID_PARAMETER, "Invalid element count");
+    }
   } else {
     return false;
   }
@@ -157,7 +162,8 @@ StatusOr<bool> PlyReader::ParseProperty(DecoderBuffer* buffer) {
   DataType list_type = DT_INVALID;
   if (property_list_search) {
     list_type = GetDataTypeFromString(list_type_str);
-    if (list_type == DT_INVALID) {
+    if (list_type == DT_INVALID || list_type == DT_FLOAT32 ||
+        list_type == DT_FLOAT64) {
       return Status(Status::INVALID_PARAMETER, "Wrong property list type");
     }
   }
@@ -190,6 +196,9 @@ void PlyReader::SwapBytes(uint8_t* data, int num_bytes) {
 
 bool PlyReader::ParseElementData(DecoderBuffer* buffer, int element_index) {
   PlyElement& element = elements_[element_index];
+  if (element.num_entries() < 0) {
+    return false;
+  }
   const bool swap_bytes = (format_ == kBigEndian);
   for (int entry = 0; entry < element.num_entries(); ++entry) {
     for (int i = 0; i < element.num_properties(); ++i) {
@@ -204,6 +213,11 @@ bool PlyReader::ParseElementData(DecoderBuffer* buffer, int element_index) {
           SwapBytes(reinterpret_cast<uint8_t*>(&num_entries),
                     prop.list_data_type_num_bytes());
         }
+        if (num_entries < 0 || prop.data_type_num_bytes() <= 0 ||
+            num_entries > static_cast<int64_t>(buffer->remaining_size()) /
+                              prop.data_type_num_bytes()) {
+          return false;
+        }
         // Store offset to the main data entry.
         prop.list_data_.push_back(prop.data_.size() /
                                   prop.data_type_num_bytes_);
@@ -212,10 +226,6 @@ bool PlyReader::ParseElementData(DecoderBuffer* buffer, int element_index) {
         // Read and store the actual property data
         const int64_t num_bytes_to_read =
             prop.data_type_num_bytes() * num_entries;
-        if (num_bytes_to_read < 0 ||
-            num_bytes_to_read > buffer->remaining_size()) {
-          return false;
-        }
         const size_t data_offset = prop.data_.size();
         prop.data_.insert(prop.data_.end(), buffer->data_head(),
                           buffer->data_head() + num_bytes_to_read);
@@ -249,6 +259,9 @@ bool PlyReader::ParseElementData(DecoderBuffer* buffer, int element_index) {
 bool PlyReader::ParseElementDataAscii(DecoderBuffer* buffer,
                                       int element_index) {
   PlyElement& element = elements_[element_index];
+  if (element.num_entries() < 0) {
+    return false;
+  }
   for (int entry = 0; entry < element.num_entries(); ++entry) {
     for (int i = 0; i < element.num_properties(); ++i) {
       PlyProperty& prop = element.property(i);
@@ -257,7 +270,7 @@ bool PlyReader::ParseElementDataAscii(DecoderBuffer* buffer,
       if (prop.is_list()) {
         parser::SkipWhitespace(buffer);
         // Parse the number of entries for the list element.
-        if (!parser::ParseSignedInt(buffer, &num_entries)) {
+        if (!parser::ParseSignedInt(buffer, &num_entries) || num_entries < 0) {
           return false;
         }
 

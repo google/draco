@@ -263,4 +263,65 @@ TEST_F(PlyReaderTest, TestReaderBigEndian) {
   }
 }
 
+TEST_F(PlyReaderTest, TestReaderListCountOverflowBigEndian) {
+  // Binary big-endian PLY where a list property declares a floating-point
+  // count type (double) whose raw bit pattern overflows int64_t multiplication
+  // (8 * 0x2000000000000000 == 0), previously bypassing remaining_size() checks
+  // and triggering a heap-buffer-overflow in SwapBytes().
+  const char kData[] =
+      "ply\n"
+      "format binary_big_endian 1.0\n"
+      "element vertex 1\n"
+      "property float x\n"
+      "property float y\n"
+      "property float z\n"
+      "element face 2\n"
+      "property list double double vertex_indices\n"
+      "end_header\n"
+      "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"  // 1 vertex
+      "\x00\x00\x00\x00\x00\x00\x00\x01"  // face 0 count = 1
+      "\x00\x00\x00\x00\x00\x00\x00\x00"  // face 0 val
+      "\x20\x00\x00\x00\x00\x00\x00\x00"  // face 1 count = 2^61
+      ;
+  DecoderBuffer buf;
+  buf.Init(kData, sizeof(kData) - 1);
+  PlyReader reader;
+  const Status status = reader.Read(&buf);
+  ASSERT_FALSE(status.ok());
+}
+
+TEST_F(PlyReaderTest, TestReaderNegativeAsciiListCount) {
+  const char kData[] =
+      "ply\n"
+      "format ascii 1.0\n"
+      "element vertex 3\n"
+      "property float x\n"
+      "property float y\n"
+      "property float z\n"
+      "element face 1\n"
+      "property list uchar int vertex_indices\n"
+      "end_header\n"
+      "0 0 0\n1 0 0\n0 1 0\n"
+      "-1 0 1 2\n";
+  DecoderBuffer buf;
+  buf.Init(kData, sizeof(kData) - 1);
+  PlyReader reader;
+  const Status status = reader.Read(&buf);
+  ASSERT_FALSE(status.ok());
+}
+
+TEST_F(PlyReaderTest, TestReaderNegativeElementCount) {
+  const char kData[] =
+      "ply\n"
+      "format ascii 1.0\n"
+      "element vertex -1\n"
+      "property float x\n"
+      "end_header\n";
+  DecoderBuffer buf;
+  buf.Init(kData, sizeof(kData) - 1);
+  PlyReader reader;
+  const Status status = reader.Read(&buf);
+  ASSERT_FALSE(status.ok());
+}
+
 }  // namespace draco
