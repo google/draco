@@ -39,7 +39,10 @@ class PlyProperty {
 
   PlyProperty(const std::string& name, DataType data_type, DataType list_type);
   void ReserveData(int num_entries) {
-    data_.reserve(DataTypeLength(data_type_) * num_entries);
+    if (num_entries > 0) {
+      data_.reserve(static_cast<size_t>(DataTypeLength(data_type_)) *
+                    static_cast<size_t>(num_entries));
+    }
   }
 
   int64_t GetListEntryOffset(int entry_id) const {
@@ -134,7 +137,7 @@ class PlyReader {
 
   Status ParseHeader(DecoderBuffer* buffer);
   StatusOr<bool> ParseEndHeader(DecoderBuffer* buffer);
-  bool ParseElement(DecoderBuffer* buffer);
+  StatusOr<bool> ParseElement(DecoderBuffer* buffer);
   StatusOr<bool> ParseProperty(DecoderBuffer* buffer);
   bool ParsePropertiesData(DecoderBuffer* buffer);
   bool ParseElementData(DecoderBuffer* buffer, int element_index);
