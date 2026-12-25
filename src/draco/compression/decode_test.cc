@@ -69,6 +69,59 @@ TEST_F(DecodeTest, TestSkipAttributeTransform) {
 }
 #endif
 
+#ifdef DRACO_BACKWARDS_COMPATIBILITY_SUPPORTED
+TEST_F(DecodeTest, TestPredictionFromUndecodedParentAttribute) {
+  // Tests that a file is rejected when an attribute is predicted from a
+  // position attribute that belongs to a later attributes decoder and has not
+  // been decoded yet. Bitstreams older than 2.0 used to read its point map.
+  std::vector<char> data;
+  ASSERT_TRUE(draco::ReadFileToBuffer(
+      draco::GetTestFileFullPath("cube_att.drc"), &data));
+  // The attribute values of this bitstream 1.1 file start at byte 127.
+  ASSERT_GT(data.size(), 127);
+  ASSERT_EQ(data[5], 1);
+  ASSERT_EQ(data[6], 1);
+  data.resize(127);
+  // Turn the first attribute into a generic one with two components and the
+  // last one into the position attribute.
+  data[98] = draco::GeometryAttribute::GENERIC;
+  data[100] = 2;
+  data[120] = draco::GeometryAttribute::POSITION;
+
+  draco::EncoderBuffer values;
+  values.Encode(
+      static_cast<int8_t>(draco::MESH_PREDICTION_TEX_COORDS_DEPRECATED));
+  values.Encode(static_cast<int8_t>(draco::PREDICTION_TRANSFORM_WRAP));
+  // Quantization parameters: minimum values, range and number of bits.
+  values.Encode(0.f);
+  values.Encode(0.f);
+  values.Encode(1.f);
+  values.Encode(static_cast<uint8_t>(8));
+  // Uncompressed corrections of the eight vertices, one byte per component.
+  values.Encode(static_cast<uint8_t>(0));
+  values.Encode(static_cast<uint8_t>(1));
+  for (int i = 0; i < 16; ++i) {
+    values.Encode(static_cast<uint8_t>((i * 7 + 2) % 50));
+  }
+  // Orientations of the texture coordinate predictor.
+  values.Encode(static_cast<uint32_t>(8));
+  values.Encode(static_cast<uint8_t>(128));
+  values.Encode(static_cast<uint32_t>(2));
+  values.Encode(static_cast<uint8_t>(16));
+  values.Encode(static_cast<uint8_t>(16));
+  // Bounds of the wrap transform.
+  values.Encode(static_cast<int32_t>(0));
+  values.Encode(static_cast<int32_t>(255));
+  data.insert(data.end(), values.data(), values.data() + values.size());
+  data.resize(data.size() + 64);
+
+  draco::DecoderBuffer buffer;
+  buffer.Init(data.data(), data.size());
+  draco::Decoder decoder;
+  ASSERT_FALSE(decoder.DecodeMeshFromBuffer(&buffer).ok());
+}
+#endif
+
 void TestSkipAttributeTransformOnPointCloudWithColor(const std::string& file) {
   std::vector<char> data;
   ASSERT_TRUE(draco::ReadFileToBuffer(draco::GetTestFileFullPath(file), &data));
