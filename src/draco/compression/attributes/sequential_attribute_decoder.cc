@@ -82,7 +82,10 @@ bool SequentialAttributeDecoder::InitPredictionScheme(
     }
 #ifdef DRACO_BACKWARDS_COMPATIBILITY_SUPPORTED
     if (decoder_->bitstream_version() < DRACO_BITSTREAM_VERSION(2, 0)) {
-      if (!ps->SetParentAttribute(decoder_->point_cloud()->attribute(att_id))) {
+      const PointAttribute* const pa =
+          decoder_->point_cloud()->attribute(att_id);
+      // The parent attribute has no buffer until its decoding starts.
+      if (pa->buffer() == nullptr || !ps->SetParentAttribute(pa)) {
         return false;
       }
     } else
