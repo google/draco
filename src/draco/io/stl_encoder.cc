@@ -64,7 +64,7 @@ Status StlEncoder::EncodeInternal() {
   buffer()->Encode(header_str.data(), header_str.length());
 
   uint32_t num_faces = in_mesh_->num_faces();
-  buffer()->Encode(&num_faces, 4);
+  buffer()->Encode(num_faces);
 
   std::vector<uint8_t> stl_face;
 
@@ -103,15 +103,21 @@ Status StlEncoder::EncodeInternal() {
       }
       Vector3f norm = CrossProduct(pos[1] - pos[0], pos[2] - pos[0]);
       norm.Normalize();
-      buffer()->Encode(norm.data(), sizeof(float) * 3);
+      for (int c = 0; c < 3; ++c) {
+        buffer()->Encode(norm[c]);
+      }
 
       for (int c = 0; c < 3; ++c) {
         const uint8_t* const address =
             pos_att->GetAddress(pos_att->mapped_index(f[c]));
-        buffer()->Encode(address, pos_att->byte_stride());
+        float pos_vals[3];
+        memcpy(pos_vals, address, sizeof(pos_vals));
+        for (int k = 0; k < 3; ++k) {
+          buffer()->Encode(pos_vals[k]);
+        }
       }
 
-      buffer()->Encode(&unused, 2);
+      buffer()->Encode(unused);
     }
   }
   return OkStatus();

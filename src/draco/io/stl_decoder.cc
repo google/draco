@@ -45,7 +45,7 @@ StatusOr<std::unique_ptr<Mesh>> StlDecoder::DecodeFromBuffer(
   const bool has_solid_header = !strncmp(buffer->data_head(), "solid ", 6);
   buffer->Advance(80);
   uint32_t face_count;
-  if (!buffer->Decode(&face_count, 4)) {
+  if (!buffer->Decode(&face_count)) {
     return Status(Status::IO_ERROR, "Failed to read STL face count.");
   }
 
@@ -76,6 +76,7 @@ StatusOr<std::unique_ptr<Mesh>> StlDecoder::DecodeFromBuffer(
   for (uint32_t i = 0; i < face_count; i++) {
     float data[48];
     buffer->Decode(data, 48);
+    SwapElementBytesIfBigEndian(data, 48, sizeof(float));
     buffer->Advance(2);
 
     builder.SetPerFaceAttributeValueForFace(

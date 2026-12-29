@@ -190,19 +190,32 @@ void PlyReader::SwapBytes(uint8_t* data, int num_bytes) {
 
 bool PlyReader::ParseElementData(DecoderBuffer* buffer, int element_index) {
   PlyElement& element = elements_[element_index];
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  const bool swap_bytes = (format_ == kLittleEndian);
+#else
   const bool swap_bytes = (format_ == kBigEndian);
+#endif
   for (int entry = 0; entry < element.num_entries(); ++entry) {
     for (int i = 0; i < element.num_properties(); ++i) {
       PlyProperty& prop = element.property(i);
       if (prop.is_list()) {
         // Parse the number of entries for the list element.
-        int64_t num_entries = 0;
-        if (!buffer->Decode(&num_entries, prop.list_data_type_num_bytes())) {
+        const int list_bytes = prop.list_data_type_num_bytes();
+        uint8_t raw_entries[8] = {};
+        if (list_bytes <= 0 ||
+            list_bytes > static_cast<int>(sizeof(raw_entries)) ||
+            !buffer->Decode(raw_entries, list_bytes)) {
           return false;
         }
-        if (swap_bytes && prop.list_data_type_num_bytes() > 1) {
-          SwapBytes(reinterpret_cast<uint8_t*>(&num_entries),
-                    prop.list_data_type_num_bytes());
+        int64_t num_entries = 0;
+        if (format_ == kBigEndian) {
+          for (int b = 0; b < list_bytes; ++b) {
+            num_entries = (num_entries << 8) | raw_entries[b];
+          }
+        } else {
+          for (int b = list_bytes - 1; b >= 0; --b) {
+            num_entries = (num_entries << 8) | raw_entries[b];
+          }
         }
         // Store offset to the main data entry.
         prop.list_data_.push_back(prop.data_.size() /
