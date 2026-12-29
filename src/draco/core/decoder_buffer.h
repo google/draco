@@ -19,7 +19,9 @@
 
 #include <cstring>
 #include <memory>
+#include <type_traits>
 
+#include "draco/core/bit_utils.h"
 #include "draco/core/macros.h"
 #include "draco/draco_features.h"
 
@@ -90,6 +92,10 @@ class DecoderBuffer {
       return false;  // Buffer overflow.
     }
     memcpy(out_val, (data_ + pos_), size_to_decode);
+    if (sizeof(T) > 1 &&
+        (std::is_arithmetic<T>::value || std::is_enum<T>::value)) {
+      SwapBytesIfBigEndian(out_val, size_to_decode);
+    }
     return true;
   }
 

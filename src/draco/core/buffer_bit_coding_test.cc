@@ -80,7 +80,7 @@ TEST_F(BufferBitCodingTest, TestBitCodersNonByte) {
 }
 
 TEST_F(BufferBitCodingTest, TestSingleBits) {
-  const int data = 0xaaaa;
+  const uint8_t data[] = {0xaa, 0xaa, 0x00, 0x00};
 
   BitDecoder decoder;
   decoder.reset(static_cast<const void*>(&data), sizeof(data));
