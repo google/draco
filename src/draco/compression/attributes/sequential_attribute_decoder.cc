@@ -101,6 +101,7 @@ bool SequentialAttributeDecoder::DecodeValues(
     const std::vector<PointIndex>& point_ids, DecoderBuffer* in_buffer) {
   const int32_t num_values = static_cast<uint32_t>(point_ids.size());
   const int entry_size = static_cast<int>(attribute_->byte_stride());
+  const size_t component_size = DataTypeLength(attribute_->data_type());
   std::unique_ptr<uint8_t[]> value_data_ptr(new uint8_t[entry_size]);
   uint8_t* const value_data = value_data_ptr.get();
   int out_byte_pos = 0;
@@ -109,6 +110,7 @@ bool SequentialAttributeDecoder::DecodeValues(
     if (!in_buffer->Decode(value_data, entry_size)) {
       return false;
     }
+    SwapElementBytesIfBigEndian(value_data, entry_size, component_size);
     attribute_->buffer()->Write(out_byte_pos, value_data, entry_size);
     out_byte_pos += entry_size;
   }

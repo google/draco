@@ -40,6 +40,7 @@ bool DirectBitDecoder::StartDecoding(DecoderBuffer* source_buffer) {
   if (!source_buffer->Decode(bits_.data(), size_in_bytes)) {
     return false;
   }
+  SwapElementBytesIfBigEndian(bits_.data(), size_in_bytes, sizeof(uint32_t));
   pos_ = bits_.begin();
   num_used_bits_ = 0;
   return true;

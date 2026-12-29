@@ -144,6 +144,9 @@ bool SequentialIntegerAttributeDecoder::DecodeIntegerValues(
                              sizeof(int32_t) * num_values)) {
         return false;
       }
+      SwapElementBytesIfBigEndian(portable_attribute_data,
+                                  sizeof(int32_t) * num_values,
+                                  sizeof(int32_t));
     } else {
       if (portable_attribute()->buffer()->data_size() <
           num_bytes * num_values) {
@@ -154,9 +157,15 @@ bool SequentialIntegerAttributeDecoder::DecodeIntegerValues(
         return false;
       }
       for (size_t i = 0; i < num_values; ++i) {
-        if (!in_buffer->Decode(portable_attribute_data + i, num_bytes)) {
+        uint8_t raw[4] = {};
+        if (!in_buffer->Decode(raw, num_bytes)) {
           return false;
         }
+        uint32_t val = 0;
+        for (int b = 0; b < num_bytes; ++b) {
+          val |= static_cast<uint32_t>(raw[b]) << (8 * b);
+        }
+        portable_attribute_data[i] = static_cast<int32_t>(val);
       }
     }
   }

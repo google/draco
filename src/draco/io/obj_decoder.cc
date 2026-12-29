@@ -198,9 +198,20 @@ Status ObjDecoder::DecodeInternal() {
         out_point_cloud_->AddAttribute(va, false, num_materials_);
 
     // Fill the material entries.
+    PointAttribute* const mat_att =
+        out_point_cloud_->attribute(material_att_id_);
     for (int i = 0; i < num_materials_; ++i) {
       const AttributeValueIndex avi(i);
-      out_point_cloud_->attribute(material_att_id_)->SetAttributeValue(avi, &i);
+      if (mat_att->data_type() == DT_UINT8) {
+        const uint8_t val = static_cast<uint8_t>(i);
+        mat_att->SetAttributeValue(avi, &val);
+      } else if (mat_att->data_type() == DT_UINT16) {
+        const uint16_t val = static_cast<uint16_t>(i);
+        mat_att->SetAttributeValue(avi, &val);
+      } else {
+        const uint32_t val = static_cast<uint32_t>(i);
+        mat_att->SetAttributeValue(avi, &val);
+      }
     }
 
     if (use_metadata_) {
@@ -232,9 +243,20 @@ Status ObjDecoder::DecodeInternal() {
     sub_obj_att_id_ = out_point_cloud_->AddAttribute(
         va, false, static_cast<uint32_t>(obj_name_to_id_.size()));
     // Fill the sub object id entries.
+    PointAttribute* const sub_obj_att =
+        out_point_cloud_->attribute(sub_obj_att_id_);
     for (const auto& itr : obj_name_to_id_) {
       const AttributeValueIndex i(itr.second);
-      out_point_cloud_->attribute(sub_obj_att_id_)->SetAttributeValue(i, &i);
+      if (sub_obj_att->data_type() == DT_UINT8) {
+        const uint8_t val = static_cast<uint8_t>(itr.second);
+        sub_obj_att->SetAttributeValue(i, &val);
+      } else if (sub_obj_att->data_type() == DT_UINT16) {
+        const uint16_t val = static_cast<uint16_t>(itr.second);
+        sub_obj_att->SetAttributeValue(i, &val);
+      } else {
+        const uint32_t val = static_cast<uint32_t>(itr.second);
+        sub_obj_att->SetAttributeValue(i, &val);
+      }
     }
     if (use_metadata_) {
       // Use metadata to store the name of materials.

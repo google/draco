@@ -16,6 +16,7 @@
 #define DRACO_CORE_ENCODER_BUFFER_H_
 
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "draco/core/bit_utils.h"
@@ -61,7 +62,12 @@ class EncoderBuffer {
     if (bit_encoder_active()) {
       return false;
     }
-    const uint8_t* src_data = reinterpret_cast<const uint8_t*>(&data);
+    T value = data;
+    if (sizeof(T) > 1 &&
+        (std::is_arithmetic<T>::value || std::is_enum<T>::value)) {
+      SwapBytesIfBigEndian(&value, sizeof(T));
+    }
+    const uint8_t* src_data = reinterpret_cast<const uint8_t*>(&value);
     buffer_.insert(buffer_.end(), src_data, src_data + sizeof(T));
     return true;
   }

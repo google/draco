@@ -187,10 +187,17 @@ bool SequentialIntegerAttributeEncoder::EncodeValues(
     out_buffer->Encode(static_cast<uint8_t>(num_bytes));
 
     if (num_bytes == DataTypeLength(DT_INT32)) {
-      out_buffer->Encode(encoded_data.data(), sizeof(int32_t) * num_values);
+      for (int32_t i = 0; i < num_values; ++i) {
+        out_buffer->Encode(encoded_data[i]);
+      }
     } else {
       for (uint32_t i = 0; i < static_cast<uint32_t>(num_values); ++i) {
-        out_buffer->Encode(encoded_data.data() + i, num_bytes);
+        uint32_t val = static_cast<uint32_t>(encoded_data[i]);
+        uint8_t raw[4];
+        for (int b = 0; b < num_bytes; ++b) {
+          raw[b] = static_cast<uint8_t>(val >> (8 * b));
+        }
+        out_buffer->Encode(raw, num_bytes);
       }
     }
   }

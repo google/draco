@@ -19,8 +19,10 @@
 #define DRACO_CORE_BIT_UTILS_H_
 
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <type_traits>
 
 #if defined(_MSC_VER)
@@ -28,6 +30,35 @@
 #endif  // defined(_MSC_VER)
 
 namespace draco {
+
+// Reverses the byte order of |size| bytes at |data| on big-endian hosts.
+inline void SwapBytesIfBigEndian(void* data, size_t size) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  uint8_t* bytes = static_cast<uint8_t*>(data);
+  std::reverse(bytes, bytes + size);
+#else
+  (void)data;
+  (void)size;
+#endif
+}
+
+// Reverses each |elem_size|-byte element of a |num_bytes| buffer on big-endian.
+inline void SwapElementBytesIfBigEndian(void* data, size_t num_bytes,
+                                        size_t elem_size) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  if (elem_size <= 1) {
+    return;
+  }
+  uint8_t* bytes = static_cast<uint8_t*>(data);
+  for (size_t offset = 0; offset + elem_size <= num_bytes; offset += elem_size) {
+    std::reverse(bytes + offset, bytes + offset + elem_size);
+  }
+#else
+  (void)data;
+  (void)num_bytes;
+  (void)elem_size;
+#endif
+}
 
 // Returns the number of '1' bits within the input 32 bit integer.
 inline int CountOneBits32(uint32_t n) {
