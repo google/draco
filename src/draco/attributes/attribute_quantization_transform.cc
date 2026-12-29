@@ -189,8 +189,9 @@ bool AttributeQuantizationTransform::ComputeParameters(
 bool AttributeQuantizationTransform::EncodeParameters(
     EncoderBuffer* encoder_buffer) const {
   if (is_initialized()) {
-    encoder_buffer->Encode(min_values_.data(),
-                           sizeof(float) * min_values_.size());
+    for (float v : min_values_) {
+      encoder_buffer->Encode(v);
+    }
     encoder_buffer->Encode(range_);
     encoder_buffer->Encode(static_cast<uint8_t>(quantization_bits_));
     return true;
@@ -201,9 +202,10 @@ bool AttributeQuantizationTransform::EncodeParameters(
 bool AttributeQuantizationTransform::DecodeParameters(
     const PointAttribute& attribute, DecoderBuffer* decoder_buffer) {
   min_values_.resize(attribute.num_components());
-  if (!decoder_buffer->Decode(&min_values_[0],
-                              sizeof(float) * min_values_.size())) {
-    return false;
+  for (float& v : min_values_) {
+    if (!decoder_buffer->Decode(&v)) {
+      return false;
+    }
   }
   if (!decoder_buffer->Decode(&range_)) {
     return false;

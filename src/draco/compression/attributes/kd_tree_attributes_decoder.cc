@@ -101,11 +101,17 @@ class PointAttributeVectorOutputIterator {
       const uint32_t& num_components = std::get<4>(att);
       const uint32_t* data_source = val.data() + offset;
       if (data_size < 4) {  // handle uint16_t, uint8_t
-        // selectively copy data bytes
         uint8_t* data_counter = data_;
         for (uint32_t index = 0; index < num_components;
              index += 1, data_counter += data_size) {
-          std::memcpy(data_counter, data_source + index, data_size);
+          if (data_size == 1) {
+            *data_counter = static_cast<uint8_t>(data_source[index]);
+          } else if (data_size == 2) {
+            const uint16_t elem = static_cast<uint16_t>(data_source[index]);
+            std::memcpy(data_counter, &elem, sizeof(elem));
+          } else {
+            std::memcpy(data_counter, data_source + index, data_size);
+          }
         }
         // redirect to copied data
         data_source = reinterpret_cast<uint32_t*>(data_);
@@ -283,8 +289,10 @@ bool KdTreeAttributesDecoder::DecodeDataNeededByPortableTransforms(
       if (att->data_type() == DT_FLOAT32) {
         const int num_components = att->num_components();
         min_value.resize(num_components);
-        if (!in_buffer->Decode(&min_value[0], sizeof(float) * num_components)) {
-          return false;
+        for (int c = 0; c < num_components; ++c) {
+          if (!in_buffer->Decode(&min_value[c])) {
+            return false;
+          }
         }
         float max_value_dif;
         if (!in_buffer->Decode(&max_value_dif)) {
